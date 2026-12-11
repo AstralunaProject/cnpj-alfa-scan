@@ -108,6 +108,26 @@ describe("cli", () => {
     assert.match(erro, /caminho não encontrado/);
   });
 
+  it("--ignore aceita o caminho como aparece no relatório", () => {
+    const raiz = projeto({ "src/legacy/velho.sql": "cnpj BIGINT\n", "src/novo.sql": "cnpj CHAR(14)\n" });
+    const anterior = process.cwd();
+    process.chdir(raiz);
+    try {
+      const sem = rodar(["src"]);
+      assert.equal(sem.codigo, 1);
+      assert.match(sem.saida, /src\/legacy\/velho\.sql:1/);
+      const comCaminhoDoRelatorio = rodar(["src", "--ignore", "src/legacy/**"]);
+      assert.equal(comCaminhoDoRelatorio.codigo, 0, comCaminhoDoRelatorio.saida);
+      assert.match(comCaminhoDoRelatorio.saida, /1 arquivo\./);
+      const comCaminhoDoAlvo = rodar(["src", "--ignore", "legacy/**"]);
+      assert.equal(comCaminhoDoAlvo.codigo, 0, comCaminhoDoAlvo.saida);
+      const absoluto = rodar([join(raiz, "src"), "--ignore", "src/legacy/**"]);
+      assert.equal(absoluto.codigo, 0, absoluto.saida);
+    } finally {
+      process.chdir(anterior);
+    }
+  });
+
   it("mostra versão, ajuda e regras", () => {
     assert.equal(rodar(["--version"]).saida, "9.9.9\n");
     assert.match(rodar(["--help"]).saida, /^Uso: cnpj-alfa-scan/);
@@ -123,6 +143,19 @@ describe("globParaRegex", () => {
     assert.ok(!globParaRegex("*.sql").test("db/a.sql"));
     assert.ok(globParaRegex("legacy").test("legacy/x.js"));
     assert.ok(!globParaRegex("legacy").test("legacy2/x.js"));
+  });
+
+  it("`**/` casa só diretórios inteiros", () => {
+    const legado = globParaRegex("**/legacy/**");
+    assert.ok(legado.test("legacy/x.js"));
+    assert.ok(legado.test("a/b/legacy/x.js"));
+    assert.ok(!legado.test("mylegacy/x.js"));
+    assert.ok(!legado.test("a/mylegacy/x.js"));
+    assert.ok(globParaRegex("**/test.js").test("test.js"));
+    assert.ok(globParaRegex("**/test.js").test("a/test.js"));
+    assert.ok(!globParaRegex("**/test.js").test("latest.js"));
+    assert.ok(globParaRegex("src/**/*.sql").test("src/a.sql"));
+    assert.ok(globParaRegex("src/**/*.sql").test("src/db/a.sql"));
   });
 });
 

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const EXTENSOES = new Set([
   "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue", "svelte", "astro",
@@ -44,9 +44,14 @@ export function globParaRegex(glob) {
   for (let i = 0; i < glob.length; i++) {
     const c = /** @type {string} */ (glob[i]);
     if (c === "*" && glob[i + 1] === "*") {
-      fonte += ".*";
       i++;
-      if (glob[i + 1] === "/") i++;
+      if (glob[i + 1] === "/") {
+        // `**/` casa zero ou mais diretórios inteiros: `**/legacy` não pode casar `mylegacy`.
+        fonte += "(?:.*/)?";
+        i++;
+      } else {
+        fonte += ".*";
+      }
     } else if (c === "*") {
       fonte += "[^/]*";
     } else if (c === "?") {
@@ -94,6 +99,23 @@ function percorrer(raiz) {
 }
 
 /**
+ * Formas de um caminho contra as quais os globs de `--ignore` são testados: relativo ao alvo
+ * (`legacy/x.js`), como aparece no relatório (`src/legacy/x.js`) e relativo ao diretório atual
+ * quando o alvo é absoluto.
+ * @param {string} alvo
+ * @param {string} arq caminho relativo ao alvo, com `/`
+ */
+function formasDoCaminho(alvo, arq) {
+  const exibido = join(alvo, arq).split(sep).join("/");
+  const formas = [arq, exibido];
+  if (isAbsolute(alvo)) {
+    const doCwd = relative(process.cwd(), resolve(alvo, arq)).split(sep).join("/");
+    if (doCwd && !doCwd.startsWith("..") && !isAbsolute(doCwd)) formas.push(doCwd);
+  }
+  return formas;
+}
+
+/**
  * Lista os arquivos analisáveis a partir de um caminho (arquivo ou diretório).
  * Usa o índice do git quando disponível, respeitando o .gitignore.
  * @param {string} alvo
@@ -103,9 +125,10 @@ function percorrer(raiz) {
 export function listarArquivos(alvo, ignorar = []) {
   if (statSync(alvo).isFile()) return { raiz: ".", arquivos: [alvo] };
   const candidatos = arquivosDoGit(alvo) ?? percorrer(alvo);
-  const arquivos = candidatos.filter(
-    (arq) => extensaoSuportada(arq) && !emDiretorioIgnorado(arq) && !ignorar.some((re) => re.test(arq)),
-  );
+  /** @param {string} arq */
+  const ignorado = (arq) =>
+    ignorar.length > 0 && formasDoCaminho(alvo, arq).some((forma) => ignorar.some((re) => re.test(forma)));
+  const arquivos = candidatos.filter((arq) => extensaoSuportada(arq) && !emDiretorioIgnorado(arq) && !ignorado(arq));
   return { raiz: alvo, arquivos: arquivos.sort() };
 }
 
