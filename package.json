@@ -1,6 +1,6 @@
 {
   "name": "cnpj-alfa-scan",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Validador de CNPJ alfanumérico e scanner que encontra no seu código o que vai quebrar com o novo CNPJ (colunas BIGINT, parseInt, regex e máscaras).",
   "type": "module",
   "author": "AstralunaProject",
